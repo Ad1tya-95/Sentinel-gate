@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SentinelGate — Security Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:      #080c10;
+    --bg2:     #0d1219;
+    --bg3:     #111820;
+    --border:  #1e2d3d;
+    --accent:  #00d4ff;
+    --accent2: #0099bb;
+    --green:   #00ff88;
+    --red:     #ff3355;
+    --yellow:  #ffcc00;
+    --orange:  #ff7700;
+    --purple:  #aa66ff;
+    --muted:   #4a6070;
+    --text:    #c8dde8;
+    --textdim: #6a8899;
+    --mono:    'Share Tech Mono', monospace;
+    --sans:    'Syne', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; overflow-x:hidden; }
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:1000;
+    background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,212,255,0.012) 2px,rgba(0,212,255,0.012) 4px);
+  }
+
+  /* HEADER */
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 32px; border-bottom:1px solid var(--border);
+    background:var(--bg2); position:sticky; top:0; z-index:100;
+  }
+  .logo { display:flex; align-items:center; gap:14px; }
+  .logo-icon {
+    width:34px; height:34px; border:2px solid var(--accent);
+    display:flex; align-items:center; justify-content:center; position:relative;
+  }
+  .logo-icon::before { content:''; width:14px; height:18px; border:2px solid var(--accent); border-radius:2px 2px 3px 3px; display:block; }
+  .logo-icon::after { content:''; position:absolute; bottom:5px; width:7px; height:7px; background:var(--accent); border-radius:50%; animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.3;transform:scale(.7)} }
+  .logo-text { font-size:19px; font-weight:800; letter-spacing:.08em; color:#fff; text-transform:uppercase; }
+  .logo-sub { font-family:var(--mono); font-size:10px; color:var(--accent); letter-spacing:.2em; margin-top:2px; }
+  .header-right { display:flex; align-items:center; gap:16px; }
+  .live-badge { display:flex; align-items:center; gap:7px; font-family:var(--mono); font-size:11px; letter-spacing:.15em; color:var(--green); padding:5px 11px; border:1px solid var(--green); background:rgba(0,255,136,.05); }
+  .live-dot { width:7px; height:7px; background:var(--green); border-radius:50%; animation:blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.15} }
+  .status-text { font-family:var(--mono); font-size:11px; color:var(--textdim); }
+  .config-btn { font-family:var(--mono); font-size:11px; letter-spacing:.1em; padding:6px 13px; background:transparent; color:var(--textdim); border:1px solid var(--border); cursor:pointer; transition:all .15s; text-transform:uppercase; }
+  .config-btn:hover { border-color:var(--accent); color:var(--accent); }
+
+  /* MAIN */
+  main { max-width:1500px; margin:0 auto; padding:24px 32px; }
+
+  /* TABS */
+  .tabs { display:flex; gap:0; border-bottom:1px solid var(--border); margin-bottom:24px; }
+  .tab-btn { font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase; padding:10px 22px; background:transparent; color:var(--textdim); border:none; border-bottom:2px solid transparent; cursor:pointer; transition:all .15s; margin-bottom:-1px; }
+  .tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
+  .tab-btn:hover:not(.active) { color:var(--text); }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+
+  /* STATS */
+  .stats { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:24px; }
+  .stat-card { background:var(--bg2); border:1px solid var(--border); padding:16px 18px; position:relative; overflow:hidden; transition:border-color .2s; }
+  .stat-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--card-color,var(--accent)); }
+  .stat-card:hover { border-color:var(--card-color,var(--accent)); }
+  .stat-label { font-family:var(--mono); font-size:10px; letter-spacing:.15em; color:var(--textdim); text-transform:uppercase; margin-bottom:8px; }
+  .stat-value { font-size:30px; font-weight:800; color:var(--card-color,var(--accent)); line-height:1; font-family:var(--mono); }
+  .stat-sub { font-family:var(--mono); font-size:10px; color:var(--textdim); margin-top:5px; }
+
+  /* GRID LAYOUTS */
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  .grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:16px; }
+  .grid-13 { display:grid; grid-template-columns:1fr 2fr; gap:16px; margin-bottom:16px; }
+  .grid-31 { display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-bottom:16px; }
+
+  /* CARDS */
+  .card { background:var(--bg2); border:1px solid var(--border); overflow:hidden; }
+  .card-header { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; background:var(--bg3); border-bottom:1px solid var(--border); }
+  .card-title { font-family:var(--mono); font-size:10px; letter-spacing:.15em; color:var(--accent); text-transform:uppercase; }
+  .card-sub { font-family:var(--mono); font-size:10px; color:var(--textdim); }
+  .card-body { padding:16px 18px; }
+
+  /* COMPONENT STATUS */
+  .components { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:14px; }
+  .comp { display:flex; align-items:center; gap:12px; padding:10px 12px; background:var(--bg3); border:1px solid var(--border); transition:border-color .2s; }
+  .comp:hover { border-color:var(--border); }
+  .comp-icon { width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; border:1px solid var(--border); }
+  .comp-info { flex:1; min-width:0; }
+  .comp-name { font-family:var(--mono); font-size:11px; color:var(--text); letter-spacing:.05em; }
+  .comp-status { font-family:var(--mono); font-size:10px; margin-top:3px; }
+  .comp-indicator { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .ind-ok { background:var(--green); box-shadow:0 0 6px var(--green); animation:blink 2s ease-in-out infinite; }
+  .ind-warn { background:var(--yellow); box-shadow:0 0 6px var(--yellow); }
+  .ind-idle { background:var(--muted); }
+  .ind-alert { background:var(--red); box-shadow:0 0 6px var(--red); animation:blink .6s ease-in-out infinite; }
+  .status-ok { color:var(--green); }
+  .status-warn { color:var(--yellow); }
+  .status-idle { color:var(--textdim); }
+  .status-alert { color:var(--red); }
+
+  /* ACTIVITY TIMELINE */
+  .timeline { padding:0 18px 14px; max-height:280px; overflow-y:auto; }
+  .timeline::-webkit-scrollbar { width:3px; }
+  .timeline::-webkit-scrollbar-track { background:transparent; }
+  .timeline::-webkit-scrollbar-thumb { background:var(--border); }
+  .tl-item { display:flex; gap:12px; padding:8px 0; border-bottom:1px solid rgba(30,45,61,.5); }
+  .tl-item:last-child { border-bottom:none; }
+  .tl-dot { width:8px; height:8px; border-radius:50%; margin-top:4px; flex-shrink:0; }
+  .tl-content { flex:1; min-width:0; }
+  .tl-event { font-family:var(--mono); font-size:11px; color:var(--text); }
+  .tl-meta { font-family:var(--mono); font-size:10px; color:var(--textdim); margin-top:2px; }
+
+  /* CHART CONTAINERS */
+  .chart-wrap { padding:16px 18px; position:relative; }
+  .chart-wrap canvas { max-height:220px; }
+
+  /* CONTROLS */
+  .controls { display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+  .controls-label { font-family:var(--mono); font-size:11px; color:var(--textdim); letter-spacing:.1em; }
+  .filter-btn { font-family:var(--mono); font-size:11px; letter-spacing:.08em; padding:5px 13px; border:1px solid var(--border); background:transparent; color:var(--textdim); cursor:pointer; transition:all .15s; text-transform:uppercase; }
+  .filter-btn:hover,.filter-btn.active { border-color:var(--accent); color:var(--accent); background:rgba(0,212,255,.05); }
+  .search-wrap { margin-left:auto; position:relative; }
+  .search-wrap::before { content:'⌕'; position:absolute; left:9px; top:50%; transform:translateY(-50%); color:var(--textdim); font-size:13px; }
+  #search { font-family:var(--mono); font-size:12px; background:var(--bg2); border:1px solid var(--border); color:var(--text); padding:6px 10px 6px 26px; outline:none; width:190px; transition:border-color .2s; }
+  #search:focus { border-color:var(--accent); }
+  #search::placeholder { color:var(--muted); }
+  .clear-btn { font-family:var(--mono); font-size:11px; padding:6px 12px; border:1px solid var(--border); background:transparent; color:var(--textdim); cursor:pointer; transition:all .15s; }
+  .clear-btn:hover { border-color:var(--red); color:var(--red); }
+
+  /* TABLE */
+  .table-wrap { background:var(--bg2); border:1px solid var(--border); overflow:hidden; }
+  .table-header { display:flex; align-items:center; justify-content:space-between; padding:12px 18px; background:var(--bg3); border-bottom:1px solid var(--border); }
+  .table-title { font-family:var(--mono); font-size:10px; letter-spacing:.15em; color:var(--accent); text-transform:uppercase; }
+  .log-count { font-family:var(--mono); font-size:10px; color:var(--textdim); }
+  table { width:100%; border-collapse:collapse; }
+  thead tr { background:var(--bg3); border-bottom:1px solid var(--border); }
+  th { font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--textdim); text-transform:uppercase; padding:9px 14px; text-align:left; font-weight:400; }
+  tbody tr { border-bottom:1px solid rgba(30,45,61,.5); transition:background .15s; animation:fadeIn .3s ease-out; }
+  @keyframes fadeIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:translateX(0)} }
+  tbody tr:hover { background:rgba(0,212,255,.03); }
+  tbody tr.new-row { animation:newRow .6s ease-out; }
+  @keyframes newRow { from{background:rgba(0,212,255,.15)} to{background:transparent} }
+  td { padding:10px 14px; font-family:var(--mono); font-size:11px; color:var(--text); vertical-align:middle; }
+  .badge { display:inline-block; padding:2px 9px; font-size:10px; letter-spacing:.08em; font-weight:600; border-left:2px solid; }
+  .badge-green  { color:var(--green);  border-color:var(--green);  background:rgba(0,255,136,.07); }
+  .badge-red    { color:var(--red);    border-color:var(--red);    background:rgba(255,51,85,.07); }
+  .badge-yellow { color:var(--yellow); border-color:var(--yellow); background:rgba(255,204,0,.07); }
+  .badge-orange { color:var(--orange); border-color:var(--orange); background:rgba(255,119,0,.07); }
+  .badge-blue   { color:var(--accent); border-color:var(--accent); background:rgba(0,212,255,.07); }
+  .badge-purple { color:var(--purple); border-color:var(--purple); background:rgba(170,102,255,.07); }
+  .badge-muted  { color:var(--textdim);border-color:var(--muted);  background:rgba(74,96,112,.07); }
+  .uid-cell { font-size:11px; color:var(--accent2); letter-spacing:.06em; }
+  .ts-cell  { font-size:11px; color:var(--textdim); white-space:nowrap; }
+  .extra-cell { font-size:11px; color:var(--textdim); max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* EMPTY */
+  .empty-state { text-align:center; padding:50px 20px; color:var(--textdim); }
+  .empty-icon { font-size:36px; margin-bottom:12px; opacity:.3; }
+  .empty-title { font-family:var(--mono); font-size:12px; letter-spacing:.1em; margin-bottom:6px; }
+  .empty-sub { font-size:12px; color:var(--muted); }
+
+  /* MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(8,12,16,.93); z-index:500; align-items:center; justify-content:center; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:var(--bg2); border:1px solid var(--accent); padding:30px; width:100%; max-width:460px; }
+  .modal-title { font-size:15px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:#fff; margin-bottom:4px; }
+  .modal-sub { font-family:var(--mono); font-size:11px; color:var(--textdim); margin-bottom:22px; }
+  .field { margin-bottom:14px; }
+  .field label { display:block; font-family:var(--mono); font-size:10px; letter-spacing:.15em; color:var(--textdim); text-transform:uppercase; margin-bottom:6px; }
+  .field input { width:100%; font-family:var(--mono); font-size:12px; background:var(--bg3); border:1px solid var(--border); color:var(--text); padding:9px 11px; outline:none; transition:border-color .2s; }
+  .field input:focus { border-color:var(--accent); }
+  .modal-actions { display:flex; gap:10px; margin-top:22px; }
+  .btn-primary { flex:1; font-family:var(--mono); font-size:12px; letter-spacing:.1em; text-transform:uppercase; padding:10px; background:var(--accent); color:var(--bg); border:none; cursor:pointer; font-weight:600; transition:opacity .15s; }
+  .btn-primary:hover { opacity:.85; }
+
+  footer { text-align:center; padding:18px; font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:.1em; border-top:1px solid var(--border); margin-top:28px; }
+
+  @media(max-width:900px) {
+    .stats { grid-template-columns:repeat(3,1fr); }
+    .grid-2,.grid-3,.grid-13,.grid-31 { grid-template-columns:1fr; }
+    main { padding:16px; }
+    header { padding:14px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- CONFIG MODAL -->
+<div class="modal-overlay open" id="configModal">
+  <div class="modal">
+    <div class="modal-title">Firebase Configuration</div>
+    <div class="modal-sub">Enter your project details to connect the dashboard</div>
+    <div class="field">
+      <label>Database Host (no https://)</label>
+      <input type="text" id="cfg-host" placeholder="your-project-default-rtdb.region.firebasedatabase.app">
+    </div>
+    <div class="field">
+      <label>Database Secret</label>
+      <input type="password" id="cfg-auth" placeholder="your-database-secret-key">
+    </div>
+    <div class="field">
+      <label>Log Path</label>
+      <input type="text" id="cfg-path" value="/logs" placeholder="/logs">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveConfig()">Connect Dashboard</button>
+    </div>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon"></div>
+    <div>
+      <div class="logo-text">SentinelGate</div>
+      <div class="logo-sub">Security Dashboard</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="live-badge"><div class="live-dot"></div><span>LIVE</span></div>
+    <div class="status-text" id="statusText">Connecting...</div>
+    <button class="config-btn" onclick="openConfig()">Configure</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="stat-card" style="--card-color:var(--green)">
+      <div class="stat-label">Access Granted</div>
+      <div class="stat-value" id="stat-granted">0</div>
+      <div class="stat-sub">successful entries</div>
+    </div>
+    <div class="stat-card" style="--card-color:var(--red)">
+      <div class="stat-label">Access Denied</div>
+      <div class="stat-value" id="stat-denied">0</div>
+      <div class="stat-sub">rejected attempts</div>
+    </div>
+    <div class="stat-card" style="--card-color:var(--yellow)">
+      <div class="stat-label">Suspicious</div>
+      <div class="stat-value" id="stat-suspicious">0</div>
+      <div class="stat-sub">activity alerts</div>
+    </div>
+    <div class="stat-card" style="--card-color:var(--orange)">
+      <div class="stat-label">Brute Force</div>
+      <div class="stat-value" id="stat-brute">0</div>
+      <div class="stat-sub">attack attempts</div>
+    </div>
+    <div class="stat-card" style="--card-color:var(--accent)">
+      <div class="stat-label">Total Events</div>
+      <div class="stat-value" id="stat-total">0</div>
+      <div class="stat-sub" id="stat-last">no events yet</div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('overview',this)">Overview</button>
+    <button class="tab-btn" onclick="switchTab('logs',this)">Event Logs</button>
+    <button class="tab-btn" onclick="switchTab('analytics',this)">Analytics</button>
+  </div>
+
+  <!-- OVERVIEW TAB -->
+  <div class="tab-panel active" id="tab-overview">
+
+    <div class="grid-31">
+      <!-- Activity timeline -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Recent Activity</span>
+          <span class="card-sub" id="tl-count">0 events</span>
+        </div>
+        <div class="timeline" id="timeline">
+          <div class="empty-state" style="padding:30px 0">
+            <div class="empty-icon">◈</div>
+            <div class="empty-title">No events yet</div>
+            <div class="empty-sub">Trigger the PIR to begin</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Component status -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Component Status</span>
+          <span class="card-sub" id="comp-updated">—</span>
+        </div>
+        <div class="components" id="components">
+          <div class="comp" id="comp-pir">
+            <div class="comp-icon">◎</div>
+            <div class="comp-info">
+              <div class="comp-name">PIR Sensor</div>
+              <div class="comp-status status-idle" id="pir-status">Idle</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="pir-ind"></div>
+          </div>
+          <div class="comp" id="comp-rfid">
+            <div class="comp-icon">▣</div>
+            <div class="comp-info">
+              <div class="comp-name">RFID Reader</div>
+              <div class="comp-status status-idle" id="rfid-status">Idle</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="rfid-ind"></div>
+          </div>
+          <div class="comp" id="comp-keypad">
+            <div class="comp-icon">⊞</div>
+            <div class="comp-info">
+              <div class="comp-name">Keypad</div>
+              <div class="comp-status status-idle" id="kp-status">Idle</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="kp-ind"></div>
+          </div>
+          <div class="comp" id="comp-servo">
+            <div class="comp-icon">◈</div>
+            <div class="comp-info">
+              <div class="comp-name">Servo / Gate</div>
+              <div class="comp-status status-idle" id="servo-status">Closed</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="servo-ind"></div>
+          </div>
+          <div class="comp" id="comp-buzzer">
+            <div class="comp-icon">◉</div>
+            <div class="comp-info">
+              <div class="comp-name">Buzzer</div>
+              <div class="comp-status status-idle" id="bz-status">Silent</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="bz-ind"></div>
+          </div>
+          <div class="comp" id="comp-firebase">
+            <div class="comp-icon">▲</div>
+            <div class="comp-info">
+              <div class="comp-name">Firebase</div>
+              <div class="comp-status status-idle" id="fb-status">Connecting</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="fb-ind"></div>
+          </div>
+          <div class="comp" id="comp-wifi">
+            <div class="comp-icon">≋</div>
+            <div class="comp-info">
+              <div class="comp-name">WiFi / OTA</div>
+              <div class="comp-status status-idle" id="wifi-status">Unknown</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="wifi-ind"></div>
+          </div>
+          <div class="comp" id="comp-oled">
+            <div class="comp-icon">▭</div>
+            <div class="comp-info">
+              <div class="comp-name">OLED Display</div>
+              <div class="comp-status status-idle" id="oled-status">Active</div>
+            </div>
+            <div class="comp-indicator ind-idle" id="oled-ind"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Events over time chart -->
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header">
+        <span class="card-title">Events Over Time</span>
+        <span class="card-sub">last 20 events</span>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="timelineChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Event breakdown -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Event Breakdown</span></div>
+        <div class="chart-wrap"><canvas id="donutChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Access Summary</span></div>
+        <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- LOGS TAB -->
+  <div class="tab-panel" id="tab-logs">
+    <div class="controls">
+      <span class="controls-label">Filter:</span>
+      <button class="filter-btn active" onclick="setFilter('ALL',this)">All</button>
+      <button class="filter-btn" onclick="setFilter('ACCESS_GRANTED',this)">Granted</button>
+      <button class="filter-btn" onclick="setFilter('ACCESS_DENIED',this)">Denied</button>
+      <button class="filter-btn" onclick="setFilter('MOTION_DETECTED',this)">Motion</button>
+      <button class="filter-btn" onclick="setFilter('BRUTE_FORCE_ALERT',this)">Brute Force</button>
+      <button class="filter-btn" onclick="setFilter('SUSPICIOUS_ACTIVITY',this)">Suspicious</button>
+      <button class="filter-btn" onclick="setFilter('INTRUDER',this)">Intruder</button>
+      <div class="search-wrap">
+        <input type="text" id="search" placeholder="Search UID or event..." oninput="renderTable()">
+      </div>
+      <button class="clear-btn" onclick="clearView()">Clear View</button>
+    </div>
+    <div class="table-wrap">
+      <div class="table-header">
+        <span class="table-title">Event Log</span>
+        <span class="log-count" id="logCount">0 events</span>
+      </div>
+      <div id="tableContainer">
+        <div class="empty-state"><div class="empty-icon">◈</div><div class="empty-title">No Events Yet</div><div class="empty-sub">Trigger the PIR sensor to generate logs</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYTICS TAB -->
+  <div class="tab-panel" id="tab-analytics">
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Hourly Activity</span><span class="card-sub">events by hour</span></div>
+        <div class="chart-wrap"><canvas id="hourlyChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Success Rate</span><span class="card-sub">granted vs denied</span></div>
+        <div class="chart-wrap"><canvas id="successChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Top UIDs</span><span class="card-sub">most active cards</span></div>
+        <div class="card-body" id="topUids">
+          <div class="empty-state" style="padding:20px 0"><div class="empty-title">No data yet</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Security Events Timeline</span><span class="card-sub">alerts and incidents over time</span></div>
+      <div class="chart-wrap" style="padding:16px 18px"><canvas id="securityChart" style="max-height:160px"></canvas></div>
+    </div>
+  </div>
+
+</main>
+
+<footer>SENTINELGATE SECURITY SYSTEM &nbsp;·&nbsp; REALTIME MONITOR &nbsp;·&nbsp; ALL EVENTS LOGGED</footer>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+import { getDatabase, ref, onValue } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
+
+let allLogs = [];
+let activeFilter = 'ALL';
+let charts = {};
+
+// ---- BADGE MAP ----
+const BADGE = {
+  ACCESS_GRANTED:      ['badge-green',  'ACCESS GRANTED'],
+  ACCESS_DENIED:       ['badge-red',    'ACCESS DENIED'],
+  RFID_VALID:          ['badge-green',  'RFID VALID'],
+  RFID_INVALID:        ['badge-red',    'RFID INVALID'],
+  PIN_VALID:           ['badge-green',  'PIN VALID'],
+  PIN_INVALID:         ['badge-red',    'PIN INVALID'],
+  MOTION_DETECTED:     ['badge-blue',   'MOTION'],
+  BRUTE_FORCE_ALERT:   ['badge-orange', 'BRUTE FORCE'],
+  SUSPICIOUS_ACTIVITY: ['badge-yellow', 'SUSPICIOUS'],
+  GATE_OPEN:           ['badge-green',  'GATE OPEN'],
+  GATE_CLOSE:          ['badge-muted',  'GATE CLOSE'],
+  SYSTEM_BOOT:         ['badge-purple', 'SYSTEM BOOT'],
+  USER_ADDED:          ['badge-blue',   'USER ADDED'],
+  USER_DELETED:        ['badge-orange', 'USER DELETED'],
+  OTA_START:           ['badge-purple', 'OTA START'],
+  OTA_COMPLETE:        ['badge-purple', 'OTA DONE'],
+};
+
+const TL_COLORS = {
+  ACCESS_GRANTED: '#00ff88', ACCESS_DENIED: '#ff3355',
+  RFID_INVALID: '#ff3355', BRUTE_FORCE_ALERT: '#ff7700',
+  SUSPICIOUS_ACTIVITY: '#ffcc00', MOTION_DETECTED: '#00d4ff',
+  GATE_OPEN: '#00ff88', GATE_CLOSE: '#4a6070',
+  SYSTEM_BOOT: '#aa66ff', default: '#4a6070'
+};
+
+function badgeFor(e) {
+  const b = BADGE[e];
+  return b ? `<span class="badge ${b[0]}">${b[1]}</span>`
+           : `<span class="badge badge-muted">${e}</span>`;
+}
+
+function fmtTs(ts) {
+  if (!ts || ts.startsWith('1970')) return '—';
+  try {
+    const d = new Date(ts);
+    return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'}) + ' ' +
+           d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  } catch { return ts; }
+}
+
+function fmtHour(ts) {
+  try { return new Date(ts).getHours(); } catch { return 0; }
+}
+
+// ---- TABS ----
+window.switchTab = function(id, el) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'analytics') updateAnalytics();
+};
+
+// ---- FILTER ----
+window.setFilter = function(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderTable();
+};
+
+window.clearView = function() {
+  allLogs = [];
+  updateAll();
+};
+
+// ---- COMPONENT STATUS ----
+function updateComponents(logs) {
+  const last5 = logs.slice(-5).map(l => l.event);
+  const lastEvent = logs.length ? logs[logs.length-1].event : '';
+  const ts = logs.length ? fmtTs(logs[logs.length-1].timestamp) : '—';
+
+  // PIR
+  const pirActive = last5.includes('MOTION_DETECTED');
+  setComp('pir', pirActive ? 'ok' : 'idle',
+          pirActive ? 'Motion Detected' : 'Idle');
+
+  // RFID
+  const rfidOk   = last5.includes('RFID_VALID');
+  const rfidBad  = last5.includes('RFID_INVALID');
+  setComp('rfid', rfidOk ? 'ok' : rfidBad ? 'alert' : 'idle',
+          rfidOk ? 'Valid Scan' : rfidBad ? 'Unknown Card' : 'Idle');
+
+  // Keypad
+  const pinOk  = last5.includes('PIN_VALID');
+  const pinBad = last5.includes('PIN_INVALID');
+  setComp('keypad', pinOk ? 'ok' : pinBad ? 'warn' : 'idle',
+          pinOk ? 'PIN Accepted' : pinBad ? 'Wrong PIN' : 'Idle');
+
+  // Servo
+  const open  = last5.includes('GATE_OPEN');
+  const close = last5.includes('GATE_CLOSE');
+  setComp('servo', open ? 'ok' : 'idle',
+          open ? 'Gate Open' : 'Gate Closed');
+
+  // Buzzer
+  const alert = last5.some(e => ['BRUTE_FORCE_ALERT','ACCESS_DENIED','RFID_INVALID','SUSPICIOUS_ACTIVITY'].includes(e));
+  const granted = last5.includes('ACCESS_GRANTED');
+  setComp('buzzer', alert ? 'alert' : granted ? 'ok' : 'idle',
+          alert ? 'Alerting!' : granted ? 'Beep (OK)' : 'Silent');
+
+  // Firebase
+  setComp('firebase', logs.length ? 'ok' : 'idle',
+          logs.length ? `${logs.length} logs sent` : 'No logs yet');
+
+  // WiFi/OTA
+  const booted = logs.some(l => l.event === 'SYSTEM_BOOT');
+  const ota    = logs.some(l => l.event === 'OTA_COMPLETE');
+  setComp('wifi', booted ? 'ok' : 'idle',
+          booted ? (ota ? 'WiFi + OTA OK' : 'WiFi Connected') : 'Unknown');
+
+  // OLED
+  setComp('oled', logs.length ? 'ok' : 'idle',
+          logs.length ? 'Displaying events' : 'Standby');
+
+  document.getElementById('comp-updated').textContent = 'updated ' + ts;
+}
+
+function setComp(name, state, text) {
+  const statusEl = document.getElementById(name === 'pir' ? 'pir-status' :
+                   name === 'rfid' ? 'rfid-status' :
+                   name === 'keypad' ? 'kp-status' :
+                   name === 'servo' ? 'servo-status' :
+                   name === 'buzzer' ? 'bz-status' :
+                   name === 'firebase' ? 'fb-status' :
+                   name === 'wifi' ? 'wifi-status' : 'oled-status');
+  const indEl = document.getElementById(name === 'pir' ? 'pir-ind' :
+                name === 'rfid' ? 'rfid-ind' :
+                name === 'keypad' ? 'kp-ind' :
+                name === 'servo' ? 'servo-ind' :
+                name === 'buzzer' ? 'bz-ind' :
+                name === 'firebase' ? 'fb-ind' :
+                name === 'wifi' ? 'wifi-ind' : 'oled-ind');
+  if (!statusEl || !indEl) return;
+  statusEl.textContent = text;
+  statusEl.className = `comp-status status-${state}`;
+  indEl.className = `comp-indicator ind-${state}`;
+}
+
+// ---- TIMELINE ----
+function updateTimeline(logs) {
+  const el = document.getElementById('timeline');
+  document.getElementById('tl-count').textContent = logs.length + ' events';
+  if (!logs.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:30px 0"><div class="empty-icon">◈</div><div class="empty-title">No events yet</div></div>`;
+    return;
+  }
+  const recent = [...logs].reverse().slice(0, 30);
+  el.innerHTML = recent.map(l => {
+    const col = TL_COLORS[l.event] || TL_COLORS.default;
+    const b = BADGE[l.event];
+    const label = b ? b[1] : l.event;
+    return `<div class="tl-item">
+      <div class="tl-dot" style="background:${col};box-shadow:0 0 5px ${col}"></div>
+      <div class="tl-content">
+        <div class="tl-event">${label}${l.uid && l.uid !== '-' ? ' <span style="color:var(--accent2)">· ' + l.uid + '</span>' : ''}</div>
+        <div class="tl-meta">${fmtTs(l.timestamp)}${l.extra && l.extra !== '-' ? ' · ' + l.extra : ''}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ---- STATS ----
+function updateStats(logs) {
+  document.getElementById('stat-granted').textContent    = logs.filter(l=>l.event==='ACCESS_GRANTED').length;
+  document.getElementById('stat-denied').textContent     = logs.filter(l=>l.event==='ACCESS_DENIED').length;
+  document.getElementById('stat-suspicious').textContent = logs.filter(l=>l.event==='SUSPICIOUS_ACTIVITY').length;
+  document.getElementById('stat-brute').textContent      = logs.filter(l=>l.event==='BRUTE_FORCE_ALERT').length;
+  document.getElementById('stat-total').textContent      = logs.length;
+  if (logs.length) {
+    const last = logs[logs.length-1];
+    document.getElementById('stat-last').textContent = 'last: ' + fmtTs(last.timestamp);
+  }
+}
+
+// ---- CHARTS ----
+const CHART_DEFAULTS = {
+  responsive: true,
+  maintainAspectRatio: true,
+  plugins: { legend: { labels: { color: '#6a8899', font: { family: "'Share Tech Mono'" }, boxWidth: 12 } } },
+};
+
+function mkChart(id, type, data, options={}) {
+  if (charts[id]) charts[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx, {
+    type, data,
+    options: { ...CHART_DEFAULTS, ...options }
+  });
+}
+
+function updateOverviewCharts(logs) {
+  // Timeline line chart — last 20 events bucketed by minute
+  const last20 = logs.slice(-20);
+  mkChart('timelineChart', 'line', {
+    labels: last20.map((_,i) => '#'+(logs.length-19+i)),
+    datasets: [{
+      label: 'Events',
+      data: last20.map(l => {
+        const scores = { ACCESS_GRANTED:1, MOTION_DETECTED:0.4, RFID_VALID:0.8,
+                         ACCESS_DENIED:-1, BRUTE_FORCE_ALERT:-2, SUSPICIOUS_ACTIVITY:-0.8 };
+        return scores[l.event] ?? 0.2;
+      }),
+      borderColor: '#00d4ff',
+      backgroundColor: 'rgba(0,212,255,0.06)',
+      pointBackgroundColor: last20.map(l => TL_COLORS[l.event] || '#4a6070'),
+      pointRadius: 5,
+      tension: 0.3, fill: true,
+    }]
+  }, {
+    scales: {
+      x: { ticks:{ color:'#4a6070', font:{family:"'Share Tech Mono'",size:10} }, grid:{color:'rgba(30,45,61,.4)'} },
+      y: { ticks:{ color:'#4a6070', font:{family:"'Share Tech Mono'",size:10} }, grid:{color:'rgba(30,45,61,.4)'} }
+    }
+  });
+
+  // Donut chart — event breakdown
+  const eventCounts = {};
+  logs.forEach(l => { eventCounts[l.event] = (eventCounts[l.event]||0)+1; });
+  const topEvents = Object.entries(eventCounts).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const donutColors = ['#00d4ff','#00ff88','#ff3355','#ffcc00','#ff7700','#aa66ff'];
+  mkChart('donutChart', 'doughnut', {
+    labels: topEvents.map(([e])=> (BADGE[e]?BADGE[e][1]:e)),
+    datasets: [{ data: topEvents.map(([,c])=>c), backgroundColor: donutColors, borderWidth:0 }]
+  }, { cutout: '65%' });
+
+  // Bar chart — access summary
+  mkChart('barChart', 'bar', {
+    labels: ['Granted','Denied','Motion','RFID OK','RFID Fail','Suspicious'],
+    datasets: [{
+      data: [
+        logs.filter(l=>l.event==='ACCESS_GRANTED').length,
+        logs.filter(l=>l.event==='ACCESS_DENIED').length,
+        logs.filter(l=>l.event==='MOTION_DETECTED').length,
+        logs.filter(l=>l.event==='RFID_VALID').length,
+        logs.filter(l=>l.event==='RFID_INVALID').length,
+        logs.filter(l=>l.event==='SUSPICIOUS_ACTIVITY').length,
+      ],
+      backgroundColor: ['#00ff88','#ff3355','#00d4ff','#00ff88','#ff3355','#ffcc00'],
+      borderWidth: 0,
+      borderRadius: 2,
+    }]
+  }, {
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks:{color:'#4a6070',font:{family:"'Share Tech Mono'",size:9}}, grid:{color:'rgba(30,45,61,.4)'} },
+      y: { ticks:{color:'#4a6070',font:{family:"'Share Tech Mono'",size:9}}, grid:{color:'rgba(30,45,61,.4)'} }
+    }
+  });
+}
+
+function updateAnalytics() {
+  const logs = allLogs;
+
+  // Hourly chart
+  const hourly = Array(24).fill(0);
+  logs.forEach(l => { if(l.timestamp) hourly[fmtHour(l.timestamp)]++; });
+  mkChart('hourlyChart', 'bar', {
+    labels: Array.from({length:24},(_,i)=>i+'h'),
+    datasets: [{ data:hourly, backgroundColor:'rgba(0,212,255,0.5)', borderColor:'#00d4ff', borderWidth:1, borderRadius:2 }]
+  }, {
+    plugins:{ legend:{display:false} },
+    scales:{
+      x:{ticks:{color:'#4a6070',font:{family:"'Share Tech Mono'",size:9}},grid:{color:'rgba(30,45,61,.4)'}},
+      y:{ticks:{color:'#4a6070',font:{family:"'Share Tech Mono'",size:9}},grid:{color:'rgba(30,45,61,.4)'}}
+    }
+  });
+
+  // Success rate doughnut
+  const granted = logs.filter(l=>l.event==='ACCESS_GRANTED').length;
+  const denied  = logs.filter(l=>l.event==='ACCESS_DENIED').length;
+  mkChart('successChart', 'doughnut', {
+    labels: ['Granted','Denied','Other'],
+    datasets:[{ data:[granted, denied, Math.max(0,logs.length-granted-denied)], backgroundColor:['#00ff88','#ff3355','#1e2d3d'], borderWidth:0 }]
+  }, { cutout:'60%' });
+
+  // Top UIDs
+  const uidCounts = {};
+  logs.forEach(l => { if(l.uid && l.uid!=='-') uidCounts[l.uid]=(uidCounts[l.uid]||0)+1; });
+  const topUids = Object.entries(uidCounts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const uidEl = document.getElementById('topUids');
+  if (!topUids.length) {
+    uidEl.innerHTML = `<div class="empty-state" style="padding:20px 0"><div class="empty-title">No UID data yet</div></div>`;
+  } else {
+    const max = topUids[0][1];
+    uidEl.innerHTML = topUids.map(([uid,count]) => `
+      <div style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <span style="font-family:var(--mono);font-size:11px;color:var(--accent2)">${uid}</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--textdim)">${count} events</span>
+        </div>
+        <div style="background:var(--bg3);height:4px;border-radius:2px">
+          <div style="background:var(--accent);height:4px;border-radius:2px;width:${(count/max*100).toFixed(0)}%;transition:width .4s"></div>
+        </div>
+      </div>`).join('');
+  }
+
+  // Security events timeline
+  const secEvents = logs.filter(l=>['BRUTE_FORCE_ALERT','SUSPICIOUS_ACTIVITY','RFID_INVALID','ACCESS_DENIED'].includes(l.event));
+  mkChart('securityChart', 'bar', {
+    labels: secEvents.slice(-15).map(l => fmtTs(l.timestamp).slice(0,8)),
+    datasets:[{
+      label:'Security Events',
+      data: secEvents.slice(-15).map(l=>({
+        BRUTE_FORCE_ALERT:4, ACCESS_DENIED:3, RFID_INVALID:2, SUSPICIOUS_ACTIVITY:1
+      }[l.event]||1)),
+      backgroundColor: secEvents.slice(-15).map(l=>({
+        BRUTE_FORCE_ALERT:'#ff7700', ACCESS_DENIED:'#ff3355',
+        RFID_INVALID:'#ff3355', SUSPICIOUS_ACTIVITY:'#ffcc00'
+      }[l.event]||'#4a6070')),
+      borderWidth:0, borderRadius:2
+    }]
+  },{
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{ticks:{color:'#4a6070',font:{family:"'Share Tech Mono'",size:9},maxRotation:30},grid:{color:'rgba(30,45,61,.4)'}},
+      y:{display:false}
+    }
+  });
+}
+
+// ---- TABLE ----
+window.renderTable = function() {
+  const search = (document.getElementById('search')?.value||'').toLowerCase();
+  const filtered = allLogs.filter(l => {
+    const mf = activeFilter==='ALL' || l.event===activeFilter ||
+      (activeFilter==='INTRUDER' && ['RFID_INVALID','ACCESS_DENIED'].includes(l.event));
+    const ms = !search || (l.event||'').toLowerCase().includes(search) ||
+      (l.uid||'').toLowerCase().includes(search) || (l.extra||'').toLowerCase().includes(search);
+    return mf && ms;
+  });
+
+  document.getElementById('logCount').textContent = `${filtered.length} event${filtered.length!==1?'s':''}`;
+
+  if (!filtered.length) {
+    document.getElementById('tableContainer').innerHTML = `
+      <div class="empty-state"><div class="empty-icon">◈</div>
+      <div class="empty-title">${allLogs.length===0?'No Events Yet':'No Matches'}</div>
+      <div class="empty-sub">${allLogs.length===0?'Trigger the PIR sensor':'Try a different filter'}</div></div>`;
+    return;
+  }
+
+  const rows = [...filtered].reverse().map((l,i) => `
+    <tr class="${i===0?'new-row':''}">
+      <td class="ts-cell">${fmtTs(l.timestamp)}</td>
+      <td>${badgeFor(l.event)}</td>
+      <td class="uid-cell">${l.uid&&l.uid!=='-'?l.uid:'<span style="color:var(--muted)">—</span>'}</td>
+      <td class="extra-cell">${l.extra&&l.extra!=='-'?l.extra:'<span style="color:var(--muted)">—</span>'}</td>
+    </tr>`).join('');
+
+  document.getElementById('tableContainer').innerHTML = `
+    <table><thead><tr>
+      <th>Timestamp</th><th>Event</th><th>UID</th><th>Details</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
+};
+
+// ---- UPDATE ALL ----
+function updateAll() {
+  updateStats(allLogs);
+  updateTimeline(allLogs);
+  updateComponents(allLogs);
+  updateOverviewCharts(allLogs);
+  renderTable();
+}
+
+// ---- CONFIG ----
+window.saveConfig = function() {
+  const host = document.getElementById('cfg-host').value.trim();
+  const auth = document.getElementById('cfg-auth').value.trim();
+  const path = document.getElementById('cfg-path').value.trim() || '/logs';
+  if (!host||!auth) { alert('Please fill in Host and Auth'); return; }
+  localStorage.setItem('sg_host', host);
+  localStorage.setItem('sg_auth', auth);
+  localStorage.setItem('sg_path', path);
+  document.getElementById('configModal').classList.remove('open');
+  connect(host, auth, path);
+};
+
+window.openConfig = function() {
+  document.getElementById('configModal').classList.add('open');
+};
+
+// ---- CONNECT ----
+function connect(host, auth, path) {
+  document.getElementById('statusText').textContent = 'Connecting...';
+  try {
+    const app = initializeApp({ databaseURL:`https://${host}` }, 'sg-'+Date.now());
+    const db  = getDatabase(app);
+    onValue(ref(db, path + '?auth=' + auth), snap => {
+      const data = snap.val();
+      allLogs = data ? Object.values(data) : [];
+      updateAll();
+      document.getElementById('statusText').textContent = `Connected · ${allLogs.length} events`;
+      document.getElementById('fb-status').textContent = `${allLogs.length} logs`;
+      setComp('firebase','ok',`${allLogs.length} logs sent`);
+    }, err => {
+      document.getElementById('statusText').textContent = 'Error: ' + err.message;
+    });
+
+    // Auth in query param approach
+    const db2 = getDatabase(app);
+    onValue(ref(db2, path), snap => {
+      const data = snap.val();
+      allLogs = data ? Object.values(data) : [];
+      updateAll();
+      document.getElementById('statusText').textContent = `Connected · ${allLogs.length} events`;
+    }, () => {});
+
+  } catch(e) {
+    // Try with auth as query param in databaseURL
+    try {
+      const app2 = initializeApp({
+        databaseURL: `https://${host}`
+      }, 'sg2-'+Date.now());
+      const db = getDatabase(app2);
+      onValue(ref(db, path), snap => {
+        const data = snap.val();
+        allLogs = data ? Object.values(data) : [];
+        updateAll();
+        document.getElementById('statusText').textContent = `Connected · ${allLogs.length} events`;
+      }, err2 => {
+        document.getElementById('statusText').textContent = 'Auth error — check secret key';
+      });
+    } catch(e2) {
+      document.getElementById('statusText').textContent = 'Config error: ' + e2.message;
+    }
+  }
+}
+
+// ---- BOOT ----
+window.addEventListener('DOMContentLoaded', () => {
+  const host = localStorage.getItem('sg_host');
+  const auth = localStorage.getItem('sg_auth');
+  const path = localStorage.getItem('sg_path') || '/logs';
+  if (host && auth) {
+    document.getElementById('cfg-host').value = host;
+    document.getElementById('cfg-auth').value = auth;
+    document.getElementById('cfg-path').value = path;
+    document.getElementById('configModal').classList.remove('open');
+    connect(host, auth, path);
+  }
+  updateOverviewCharts([]);
+});
+</script>
+</body>
+</html>
